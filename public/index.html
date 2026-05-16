@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1e40af">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KKZ Ditari">
+<title>KKZ Ditari</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+*{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+body{background:#0f172a;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overscroll-behavior:none}
+#app{min-height:100dvh;display:flex;flex-direction:column}
+.page{flex:1;overflow-y:auto;padding-bottom:80px}
+.nav-bar{position:fixed;bottom:0;left:0;right:0;background:#1e293b;border-top:1px solid #334155;padding-bottom:env(safe-area-inset-bottom);z-index:40}
+.nav-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px;gap:3px;font-size:10px;color:#64748b;transition:.15s;cursor:pointer;border:none;background:none}
+.nav-btn.active{color:#60a5fa}
+.nav-btn svg{width:22px;height:22px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;border:none;transition:.15s;white-space:nowrap}
+.btn-primary{background:#2563eb;color:white}
+.btn-primary:active{background:#1d4ed8}
+.btn-secondary{background:#334155;color:#e2e8f0}
+.btn-secondary:active{background:#475569}
+.btn-danger{background:#dc2626;color:white}
+.input{width:100%;padding:10px 14px;background:#0f172a;border:1.5px solid #334155;border-radius:10px;color:#f1f5f9;font-size:15px;outline:none;transition:.15s}
+.input:focus{border-color:#3b82f6}
+.input::placeholder{color:#64748b}
+.textarea{width:100%;padding:12px 14px;background:#0f172a;border:1.5px solid #334155;border-radius:10px;color:#f1f5f9;font-size:15px;outline:none;resize:none;transition:.15s;font-family:inherit;line-height:1.5}
+.textarea:focus{border-color:#3b82f6}
+.label{display:block;font-size:12px;font-weight:600;color:#94a3b8;margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em}
+.badge-time{display:inline-block;background:#1e3a5f;color:#93c5fd;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;letter-spacing:.02em}
+.entry-note{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.entry-photo{background:#1e293b;border:1px solid #334155;border-radius:12px;overflow:hidden;margin-bottom:10px}
+.bubble-me{background:#1d4ed8;border-radius:18px 18px 4px 18px;padding:10px 14px;max-width:75%;margin-left:auto}
+.bubble-other{background:#1e293b;border:1px solid #334155;border-radius:18px 18px 18px 4px;padding:10px 14px;max-width:75%}
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#1e40af;color:white;padding:10px 20px;border-radius:20px;font-size:14px;font-weight:600;z-index:999;pointer-events:none;box-shadow:0 4px 20px rgba(0,0,0,.4)}
+.spinner{width:20px;height:20px;border:2.5px solid rgba(255,255,255,.3);border-top-color:white;border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.slide-up{animation:slideUp .2s ease}
+.offline-banner{background:#92400e;color:#fef3c7;padding:8px 16px;text-align:center;font-size:13px;font-weight:600}
+.photo-thumb{width:100%;max-height:260px;object-fit:cover;display:block;cursor:pointer}
+.photo-thumb-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.fab{position:fixed;bottom:90px;right:18px;width:54px;height:54px;border-radius:27px;background:#2563eb;color:white;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(37,99,235,.5);cursor:pointer;border:none;z-index:30;font-size:24px;transition:.15s}
+.fab:active{background:#1d4ed8;transform:scale(.95)}
+.modal-sheet{background:#1e293b;border-radius:20px 20px 0 0;padding:20px;width:100%;max-width:560px;max-height:90dvh;overflow-y:auto}
+.sm-modal{border-radius:16px;padding:24px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(2px);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.overlay.center{align-items:center;padding:16px}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast-el" class="toast" style="display:none"></div>
+
+<script>
+tailwind.config={theme:{extend:{}}};
+
+// ── STATE ───────────────────────────────────────────────────
+const S = {
+  user: null,
+  token: localStorage.getItem('kkz_token'),
+  page: 'home',
+  entries: [],        // merged notes+photos for selected date
+  chatMessages: [],
+  lastChatId: 0,
+  chatPoll: null,
+  offline: JSON.parse(localStorage.getItem('kkz_offline') || '[]'),
+  selDate: new Date().toISOString().slice(0,10),
+  online: navigator.onLine,
+  authTab: 'login',   // 'login' | 'register'
+  loading: false,
+  fullImg: null,
+};
+
+// ── UTILS ───────────────────────────────────────────────────
+function fmt(dt) {
+  // dt = "2026-06-07 14:23:00" or ISO
+  if (!dt) return '';
+  const s = dt.replace('T',' ');
+  return s.length >= 16 ? s.slice(11,16) : s;
+}
+function fmtDate(d) {
+  const [y,m,day] = d.split('-');
+  const months = ['Jan','Shk','Mar','Pri','Maj','Qer','Kor','Gus','Sht','Tet','Nën','Dhj'];
+  return `${parseInt(day)} ${months[parseInt(m)-1]} ${y}`;
+}
+function today() { return new Date().toISOString().slice(0,10); }
+function nowTs() {
+  const d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+
+         ' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+}
+let toastTimer;
+function toast(msg, err=false) {
+  const el = document.getElementById('toast-el');
+  el.textContent = msg;
+  el.style.background = err ? '#dc2626' : '#1e40af';
+  el.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.style.display='none', 3000);
+}
+function esc(s='') { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ── API ─────────────────────────────────────────────────────
+async function api(method, url, body) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (S.token) opts.headers['Authorization'] = 'Bearer '+S.token;
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(url, opts);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'Gabim');
+  return d;
+}
+async function apiUpload(url, fd) {
+  const opts = { method:'POST', body: fd };
+  if (S.token) opts.headers = {'Authorization':'Bearer '+S.token};
+  const r = await fetch(url, opts);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'Gabim');
+  return d;
+}
+
+// ── AUTH ─────────────────────────────────────────────────────
+async function login(email, password) {
+  const data = await api('POST','/api/auth/login',{email,password});
+  S.token = data.token; S.user = data.user;
+  localStorage.setItem('kkz_token', data.token);
+}
+async function register(name, email, password, municipality, role) {
+  const data = await api('POST','/api/auth/register',{name,email,password,municipality,role});
+  S.token = data.token; S.user = data.user;
+  localStorage.setItem('kkz_token', data.token);
+}
+function logout() {
+  S.token = null; S.user = null;
+  localStorage.removeItem('kkz_token');
+  stopChat();
+  render();
+}
+
+// ── ENTRIES (notes + photos merged) ──────────────────────────
+async function loadEntries(date) {
+  const [notes, photos] = await Promise.all([
+    api('GET',`/api/notes?date=${date}`),
+    api('GET',`/api/photos?date=${date}`)
+  ]);
+  S.entries = [
+    ...notes.map(n=>({...n, kind:'note'})),
+    ...photos.map(p=>({...p, kind:'photo'}))
+  ].sort((a,b) => a.created_at.localeCompare(b.created_at));
+}
+
+async function addNote(content, created_at) {
+  if (!S.online) {
+    const n = {id:'off_'+Date.now(), content, created_at: created_at||nowTs(), kind:'note', offline:true};
+    S.offline.push(n);
+    localStorage.setItem('kkz_offline', JSON.stringify(S.offline));
+    toast('Shënimi u ruajt offline ☁️');
+    renderPage();
+    return;
+  }
+  try {
+    await api('POST','/api/notes',{content, created_at: created_at||nowTs()});
+    await loadEntries(S.selDate);
+    renderPage();
+    toast('Shënimi u ruajt ✓');
+  } catch(e) {
+    // Save offline on API error too
+    const n = {id:'off_'+Date.now(), content, created_at: created_at||nowTs(), kind:'note', offline:true};
+    S.offline.push(n);
+    localStorage.setItem('kkz_offline', JSON.stringify(S.offline));
+    toast('Ruajtur offline (nuk ka lidhje)');
+    renderPage();
+  }
+}
+
+async function deleteNote(id) {
+  await api('DELETE',`/api/notes/${id}`);
+  S.entries = S.entries.filter(e=>!(e.kind==='note'&&e.id===id));
+  renderPage();
+  toast('Shënimi u fshi');
+}
+
+async function deletePhoto(id) {
+  await api('DELETE',`/api/photos/${id}`);
+  S.entries = S.entries.filter(e=>!(e.kind==='photo'&&e.id===id));
+  renderPage();
+  toast('Foto u fshi');
+}
+
+async function uploadPhoto(file, caption, created_at) {
+  // Compress in browser
+  const blob = await compressImg(file, 1600, 0.82);
+  const fd = new FormData();
+  fd.append('photo', blob, file.name||'photo.jpg');
+  if (caption) fd.append('caption', caption);
+  fd.append('created_at', created_at||nowTs());
+  const photo = await apiUpload('/api/photos', fd);
+  await loadEntries(S.selDate);
+  renderPage();
+  toast('Foto u ngarkua ✓');
+}
+
+async function syncOffline() {
+  if (!S.offline.length) return;
+  const toSync = [...S.offline];
+  const r = await api('POST','/api/sync/notes',{notes: toSync.map(n=>({content:n.content,created_at:n.created_at}))});
+  S.offline = [];
+  localStorage.setItem('kkz_offline','[]');
+  await loadEntries(S.selDate);
+  renderPage();
+  toast(`${r.synced} shënime u sinkronizuan ✓`);
+}
+
+function removeOffline(id) {
+  S.offline = S.offline.filter(n=>n.id!==id);
+  localStorage.setItem('kkz_offline', JSON.stringify(S.offline));
+  renderPage();
+}
+
+// Image compression (client-side)
+function compressImg(file, maxW, quality) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      if (w > maxW) { h = Math.round(h*maxW/w); w = maxW; }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(b => resolve(b||file), 'image/jpeg', quality);
+    };
+    img.onerror = () => resolve(file);
+    img.src = url;
+  });
+}
+
+// ── CHAT ─────────────────────────────────────────────────────
+async function loadChat() {
+  const msgs = await api('GET','/api/chat');
+  S.chatMessages = msgs;
+  if (msgs.length) S.lastChatId = msgs[msgs.length-1].id;
+}
+async function pollChat() {
+  try {
+    const msgs = await api('GET',`/api/chat?after=${S.lastChatId}`);
+    if (msgs.length) {
+      S.chatMessages = [...S.chatMessages, ...msgs];
+      S.lastChatId = msgs[msgs.length-1].id;
+      if (S.page==='chat') renderPage();
+      scrollChat();
+    }
+  } catch {}
+}
+function startChat() {
+  stopChat();
+  S.chatPoll = setInterval(pollChat, 4000);
+}
+function stopChat() {
+  if (S.chatPoll) { clearInterval(S.chatPoll); S.chatPoll=null; }
+}
+function scrollChat() {
+  const el = document.getElementById('chat-scroll');
+  if (el) el.scrollTop = el.scrollHeight;
+}
+async function sendMsg(content) {
+  const msg = await api('POST','/api/chat',{content});
+  S.chatMessages.push(msg);
+  S.lastChatId = msg.id;
+  renderPage();
+  scrollChat();
+}
+
+// ── PROFILE ──────────────────────────────────────────────────
+async function updateProfile(name, municipality, role) {
+  S.user = await api('PUT','/api/auth/profile',{name,municipality,role});
+  toast('Profili u ruajt ✓');
+}
+
+// ── NAVIGATION ───────────────────────────────────────────────
+async function setPage(p) {
+  if (p === S.page) return;
+  stopChat();
+  S.page = p;
+  if (p==='home') {
+    try { await loadEntries(S.selDate); } catch {}
+  }
+  if (p==='chat') {
+    try { await loadChat(); } catch {}
+    startChat();
+    setTimeout(scrollChat, 100);
+  }
+  renderPage();
+}
+
+// ── RENDER ───────────────────────────────────────────────────
+function render() {
+  const app = document.getElementById('app');
+  if (!S.user) { app.innerHTML = renderAuth(); attachAuth(); return; }
+  app.innerHTML = `
+    ${!S.online ? `<div class="offline-banner">⚡ Offline — Shënimet ruhen lokalisht</div>` : ''}
+    <div class="page slide-up" id="page-content">${renderCurrentPage()}</div>
+    ${renderNav()}
+  `;
+  attachPage();
+}
+function renderPage() {
+  const pc = document.getElementById('page-content');
+  if (!pc) { render(); return; }
+  pc.innerHTML = renderCurrentPage();
+  attachPage();
+}
+function renderCurrentPage() {
+  switch(S.page) {
+    case 'home': return renderHome();
+    case 'chat': return renderChat();
+    case 'export': return renderExport();
+    case 'profile': return renderProfile();
+    default: return renderHome();
+  }
+}
+function renderNav() {
+  const pages = [
+    {id:'home', icon:iconHome(), label:'Shtëpia'},
+    {id:'chat', icon:iconChat(), label:'Chat'},
+    {id:'export', icon:iconExport(), label:'Eksporto'},
+    {id:'profile', icon:iconUser(), label:'Profili'},
+  ];
+  return `<nav class="nav-bar"><div style="display:flex">
+    ${pages.map(p=>`<button class="nav-btn${S.page===p.id?' active':''}" onclick="setPage('${p.id}')">${p.icon}<span>${p.label}</span></button>`).join('')}
+  </div></nav>`;
+}
+
+// ── HOME PAGE ────────────────────────────────────────────────
+function renderHome() {
+  const isToday = S.selDate === today();
+  const offlineForDate = S.offline.filter(n => n.created_at && n.created_at.startsWith(S.selDate));
+  const allEntries = [...S.entries];
+
+  return `
+  <div style="padding:16px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <div>
+        <h1 style="font-size:20px;font-weight:700;color:#f1f5f9;margin:0">KKZ Ditari</h1>
+        <p style="font-size:12px;color:#64748b;margin:2px 0 0">${S.user.name} · ${S.user.municipality||'KKZ'}</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${S.offline.length>0 ? `<button class="btn btn-secondary" style="padding:6px 10px;font-size:12px" onclick="showSyncModal()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 0 0-9-9 9 9 0 0 0-6.18 2.44L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9 9 0 0 0 6.18-2.44L21 16"/><path d="M21 21v-5h-5"/></svg>
+          ${S.offline.length}
+        </button>` : ''}
+        <input type="date" id="date-pick" value="${S.selDate}" class="input" style="padding:6px 10px;font-size:13px;width:auto" onchange="changeDate(this.value)">
+      </div>
+    </div>
+
+    ${allEntries.length===0 && offlineForDate.length===0 ? `
+      <div style="text-align:center;padding:60px 20px;color:#475569">
+        <div style="font-size:48px;margin-bottom:12px">📋</div>
+        <p style="font-size:16px;font-weight:600;color:#64748b">${isToday?'Asnjë shënim sot':'Asnjë shënim për këtë datë'}</p>
+        ${isToday?`<p style="font-size:13px;color:#475569;margin-top:6px">Shto shënimin e parë me butonin + poshtë djathtas</p>`:''}
+      </div>
+    ` : `
+      <div style="margin-bottom:8px;font-size:12px;color:#64748b;font-weight:600">
+        ${fmtDate(S.selDate)} · ${allEntries.length + offlineForDate.length} hyrje
+      </div>
+    `}
+
+    ${allEntries.map(e => e.kind==='note' ? renderNoteEntry(e) : renderPhotoEntry(e)).join('')}
+    ${offlineForDate.map(n => renderOfflineEntry(n)).join('')}
+  </div>
+
+  ${isToday ? `<button class="fab" onclick="showAddModal()" title="Shto">+</button>` : ''}
+  `;
+}
+
+function renderNoteEntry(e) {
+  return `<div class="entry-note slide-up">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+      <div style="flex:1;min-width:0">
+        <span class="badge-time">${fmt(e.created_at)}</span>
+        <p style="margin:8px 0 0;font-size:15px;color:#e2e8f0;line-height:1.5;white-space:pre-wrap;word-break:break-word">${esc(e.content)}</p>
+      </div>
+      <button onclick="confirmDelete('note',${e.id})" style="background:none;border:none;color:#475569;cursor:pointer;padding:4px;flex-shrink:0" title="Fshi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3,6 5,6 21,6"/><path d="M19,6l-1,14H6L5,6"/><path d="M10,11v6"/><path d="M14,11v6"/><path d="M9,6V4h6v2"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
+function renderPhotoEntry(e) {
+  return `<div class="entry-photo slide-up">
+    <img class="photo-thumb" src="${e.url}" alt="${esc(e.caption)}" onclick="openImg('${e.url}')" loading="lazy">
+    <div style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between">
+      <div>
+        <span class="badge-time">${fmt(e.created_at)}</span>
+        ${e.caption ? `<span style="font-size:13px;color:#94a3b8;margin-left:8px">${esc(e.caption)}</span>` : ''}
+      </div>
+      <button onclick="confirmDelete('photo',${e.id})" style="background:none;border:none;color:#475569;cursor:pointer;padding:4px" title="Fshi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3,6 5,6 21,6"/><path d="M19,6l-1,14H6L5,6"/><path d="M10,11v6"/><path d="M14,11v6"/><path d="M9,6V4h6v2"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
+function renderOfflineEntry(n) {
+  return `<div class="entry-note slide-up" style="border-color:#92400e;background:#1c1a0f">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+      <div style="flex:1">
+        <span class="badge-time" style="background:#78350f;color:#fcd34d">${fmt(n.created_at)}</span>
+        <span style="font-size:11px;color:#d97706;margin-left:6px">offline</span>
+        <p style="margin:8px 0 0;font-size:15px;color:#e2e8f0;line-height:1.5;white-space:pre-wrap">${esc(n.content)}</p>
+      </div>
+      <button onclick="removeOffline('${n.id}')" style="background:none;border:none;color:#92400e;cursor:pointer;padding:4px;flex-shrink:0">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3,6 5,6 21,6"/><path d="M19,6l-1,14H6L5,6"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
+// ── CHAT PAGE ────────────────────────────────────────────────
+function renderChat() {
+  return `
+  <div style="display:flex;flex-direction:column;height:calc(100dvh - 60px)">
+    <div style="padding:16px 16px 8px;border-bottom:1px solid #334155;background:#0f172a">
+      <h2 style="margin:0;font-size:18px;font-weight:700">💬 Komunikimi</h2>
+      <p style="margin:2px 0 0;font-size:12px;color:#64748b">Grup i anëtarëve KKZ</p>
+    </div>
+    <div id="chat-scroll" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px">
+      ${S.chatMessages.length===0 ? `<p style="text-align:center;color:#475569;margin-top:40px;font-size:14px">Asnjë mesazh ende. Filloni bisedën!</p>` : ''}
+      ${S.chatMessages.map(m => {
+        const mine = m.user_id === S.user.id;
+        return `<div style="display:flex;flex-direction:column;align-items:${mine?'flex-end':'flex-start'}">
+          ${!mine ? `<span style="font-size:11px;color:#64748b;margin-bottom:3px;margin-left:4px">${esc(m.user_name)}</span>` : ''}
+          <div class="${mine?'bubble-me':'bubble-other'}">
+            <p style="margin:0;font-size:15px;line-height:1.45;word-break:break-word">${esc(m.content)}</p>
+          </div>
+          <span style="font-size:10px;color:#475569;margin-top:3px">${fmt(m.created_at)}</span>
+        </div>`;
+      }).join('')}
+    </div>
+    <div style="padding:10px 12px;border-top:1px solid #334155;background:#1e293b;display:flex;gap:8px;align-items:flex-end">
+      <textarea id="chat-input" class="textarea" placeholder="Shkruaj mesazh..." rows="1" style="flex:1;resize:none;padding:10px 12px;font-size:14px"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();submitChat()}"></textarea>
+      <button class="btn btn-primary" onclick="submitChat()" style="padding:10px 14px;flex-shrink:0">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9 22,2"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
+// ── EXPORT PAGE ───────────────────────────────────────────────
+function renderExport() {
+  return `
+  <div style="padding:20px 16px">
+    <h2 style="font-size:20px;font-weight:700;margin:0 0 6px">📄 Eksporto PDF</h2>
+    <p style="color:#64748b;font-size:14px;margin:0 0 24px">Gjenero raport PDF për ditën e zgjedhur me të gjitha shënimet dhe fotot.</p>
+
+    <div class="card" style="padding:20px;margin-bottom:20px">
+      <label class="label">Zgjidh datën</label>
+      <input type="date" id="exp-date" class="input" value="${S.selDate}" style="margin-bottom:16px">
+
+      <div style="background:#0f172a;border-radius:8px;padding:12px;margin-bottom:16px;font-size:13px;color:#94a3b8;line-height:1.6">
+        <strong style="color:#60a5fa">PDF-i do të përmbajë:</strong><br>
+        ✓ Emri dhe roli i anëtarit<br>
+        ✓ Komuna dhe data<br>
+        ✓ Të gjitha shënimet me orën<br>
+        ✓ Të gjitha fotot me orën
+      </div>
+
+      <button class="btn btn-primary" style="width:100%;padding:14px" onclick="doExport()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Gjenero &amp; Shkarko PDF
+      </button>
+    </div>
+
+    <div class="card" style="padding:20px">
+      <h3 style="font-size:15px;font-weight:700;margin:0 0 12px;color:#60a5fa">📋 Importo nga Notes</h3>
+      <p style="font-size:13px;color:#64748b;margin:0 0 12px">Nëse ke shkruar jashtë aplikacionit (p.sh. Notes i telefonit), ngjiti tekstin këtu:</p>
+      <textarea id="imp-text" class="textarea" rows="5" placeholder="Ngjit tekstin nga Notes e telefonit..."></textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <div style="flex:1;min-width:160px">
+          <label class="label">Data &amp; ora</label>
+          <input type="datetime-local" id="imp-dt" class="input" value="${S.selDate}T${new Date().toTimeString().slice(0,5)}">
+        </div>
+        <button class="btn btn-secondary" onclick="importNote()" style="margin-top:18px;flex-shrink:0">Shto si shënim</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── PROFILE PAGE ──────────────────────────────────────────────
+function renderProfile() {
+  const u = S.user;
+  const initials = (u.name||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  return `
+  <div style="padding:20px 16px">
+    <h2 style="font-size:20px;font-weight:700;margin:0 0 20px">Profili Im</h2>
+
+    <div style="display:flex;flex-direction:column;align-items:center;margin-bottom:24px">
+      <div style="width:72px;height:72px;border-radius:36px;background:#1e40af;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:white;margin-bottom:10px">${initials}</div>
+      <p style="margin:0;font-weight:700;font-size:16px">${esc(u.name)}</p>
+      <p style="margin:4px 0 0;font-size:13px;color:#64748b">${esc(u.email)}</p>
+      <span class="pill" style="background:#1e3a5f;color:#93c5fd;margin-top:6px">${esc(u.role)}</span>
+    </div>
+
+    <div class="card" style="padding:20px;margin-bottom:16px">
+      <h3 style="font-size:14px;font-weight:700;color:#94a3b8;margin:0 0 16px;text-transform:uppercase;letter-spacing:.05em">Ndrysho të dhënat</h3>
+
+      <label class="label">Emri i plotë</label>
+      <input type="text" id="p-name" class="input" value="${esc(u.name)}" style="margin-bottom:12px">
+
+      <label class="label">Komuna</label>
+      <input type="text" id="p-muni" class="input" placeholder="p.sh. Prishtinë" value="${esc(u.municipality||'')}" style="margin-bottom:12px">
+
+      <label class="label">Roli</label>
+      <select id="p-role" class="input" style="margin-bottom:16px">
+        ${['Anëtar KKZ','Kryetar KKZ','Zëvendëskryetar KKZ','Sekretar KKZ','Vëzhgues','Tjetër'].map(r=>
+          `<option value="${r}"${u.role===r?' selected':''}>${r}</option>`
+        ).join('')}
+      </select>
+
+      <button class="btn btn-primary" style="width:100%" onclick="saveProfile()">Ruaj ndryshimet</button>
+    </div>
+
+    <button class="btn btn-danger" style="width:100%" onclick="logout()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16,17 21,12 16,7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      Çkyçu
+    </button>
+  </div>`;
+}
+
+// ── AUTH PAGE ─────────────────────────────────────────────────
+function renderAuth() {
+  const isLogin = S.authTab === 'login';
+  return `
+  <div style="min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at top,#1e3a5f 0%,#0f172a 60%)">
+    <div style="width:100%;max-width:400px">
+      <div style="text-align:center;margin-bottom:32px">
+        <div style="width:64px;height:64px;background:#1e40af;border-radius:18px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;font-size:30px">🗳️</div>
+        <h1 style="font-size:24px;font-weight:800;color:#f1f5f9;margin:0">KKZ Ditari</h1>
+        <p style="font-size:13px;color:#64748b;margin:6px 0 0">Komisioni Komunal Zgjedhor<br>Zgjedhjet 7 Qershor 2026</p>
+      </div>
+
+      <div style="display:flex;background:#1e293b;border-radius:12px;padding:4px;margin-bottom:24px;border:1px solid #334155">
+        <button onclick="switchAuth('login')" class="btn" style="flex:1;border-radius:8px;padding:8px;font-size:14px;${isLogin?'background:#2563eb;color:white':'background:transparent;color:#64748b'}">Hyr</button>
+        <button onclick="switchAuth('register')" class="btn" style="flex:1;border-radius:8px;padding:8px;font-size:14px;${!isLogin?'background:#2563eb;color:white':'background:transparent;color:#64748b'}">Regjistrohu</button>
+      </div>
+
+      <div class="card" style="padding:24px">
+        ${isLogin ? `
+          <label class="label">Email</label>
+          <input id="a-email" type="email" class="input" placeholder="emri@email.com" style="margin-bottom:12px">
+          <label class="label">Fjalëkalimi</label>
+          <input id="a-pass" type="password" class="input" placeholder="••••••••" style="margin-bottom:20px"
+            onkeydown="if(event.key==='Enter')submitAuth()">
+        ` : `
+          <label class="label">Emri i plotë</label>
+          <input id="a-name" type="text" class="input" placeholder="Emri Mbiemri" style="margin-bottom:12px">
+          <label class="label">Email</label>
+          <input id="a-email" type="email" class="input" placeholder="emri@email.com" style="margin-bottom:12px">
+          <label class="label">Fjalëkalimi</label>
+          <input id="a-pass" type="password" class="input" placeholder="Minimum 6 karaktere" style="margin-bottom:12px">
+          <label class="label">Komuna</label>
+          <input id="a-muni" type="text" class="input" placeholder="p.sh. Prishtinë" style="margin-bottom:12px">
+          <label class="label">Roli</label>
+          <select id="a-role" class="input" style="margin-bottom:20px">
+            <option>Anëtar KKZ</option>
+            <option>Kryetar KKZ</option>
+            <option>Zëvendëskryetar KKZ</option>
+            <option>Sekretar KKZ</option>
+            <option>Vëzhgues</option>
+            <option>Tjetër</option>
+          </select>
+        `}
+        <button id="auth-btn" class="btn btn-primary" style="width:100%;padding:13px" onclick="submitAuth()">
+          ${isLogin ? 'Hyr në llogari' : 'Krijo llogari'}
+        </button>
+      </div>
+
+      <p style="text-align:center;font-size:12px;color:#475569;margin-top:20px">
+        📱 Instalo si aplikacion: Safari → Share → Add to Home Screen (iOS)<br>
+        ose Chrome → ⋮ → Install App (Android)
+      </p>
+    </div>
+  </div>`;
+}
+
+// ── MODALS ────────────────────────────────────────────────────
+function showModal(html, center=false) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay' + (center?' center':'');
+  ov.id = 'ov';
+  ov.innerHTML = html;
+  ov.addEventListener('click', e => { if (e.target===ov) closeModal(); });
+  document.body.appendChild(ov);
+}
+function closeModal() {
+  const ov = document.getElementById('ov');
+  if (ov) ov.remove();
+}
+
+function showAddModal() {
+  showModal(`<div class="modal-sheet">
+    <div style="display:flex;gap:8px;margin-bottom:16px">
+      <button class="btn btn-primary" style="flex:1" onclick="showNoteModal()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        Shënim
+      </button>
+      <button class="btn btn-secondary" style="flex:1" onclick="showPhotoModal()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/></svg>
+        Foto
+      </button>
+    </div>
+    <button class="btn btn-secondary" style="width:100%" onclick="closeModal()">Anulo</button>
+  </div>`);
+}
+
+function showNoteModal() {
+  closeModal();
+  showModal(`<div class="modal-sheet">
+    <h3 style="margin:0 0 16px;font-size:17px;font-weight:700">Shto shënim</h3>
+    <textarea id="note-txt" class="textarea" rows="6" placeholder="Shkruaj shënimin tënd..." autofocus></textarea>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeModal()">Anulo</button>
+      <button class="btn btn-primary" style="flex:1" onclick="submitNote()">Ruaj</button>
+    </div>
+  </div>`);
+  setTimeout(()=>document.getElementById('note-txt')?.focus(),100);
+}
+
+function showPhotoModal() {
+  closeModal();
+  showModal(`<div class="modal-sheet">
+    <h3 style="margin:0 0 16px;font-size:17px;font-weight:700">Ngarko foto</h3>
+    <div id="photo-preview" style="background:#0f172a;border:2px dashed #334155;border-radius:10px;min-height:140px;display:flex;align-items:center;justify-content:center;margin-bottom:12px;cursor:pointer;overflow:hidden" onclick="document.getElementById('file-inp').click()">
+      <div style="text-align:center;color:#475569">
+        <div style="font-size:36px">📷</div>
+        <p style="margin:8px 0 0;font-size:14px">Kliko për të zgjedhur foton</p>
+      </div>
+    </div>
+    <input type="file" id="file-inp" accept="image/*" capture="environment" style="display:none" onchange="previewPhoto(this)">
+    <input type="text" id="photo-cap" class="input" placeholder="Përshkrim (opsional)" style="margin-bottom:12px">
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeModal()">Anulo</button>
+      <button class="btn btn-primary" style="flex:1" onclick="submitPhoto()">Ngarko</button>
+    </div>
+  </div>`);
+}
+
+function previewPhoto(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const preview = document.getElementById('photo-preview');
+  const url = URL.createObjectURL(file);
+  preview.innerHTML = `<img src="${url}" style="width:100%;max-height:200px;object-fit:cover;border-radius:8px">`;
+}
+
+function showSyncModal() {
+  showModal(`<div class="modal-sheet">
+    <h3 style="margin:0 0 8px;font-size:17px;font-weight:700">Shënime Offline</h3>
+    <p style="color:#64748b;font-size:13px;margin:0 0 16px">${S.offline.length} shënime të ruajtura lokalisht, gati për sinkronizim.</p>
+    <div style="max-height:300px;overflow-y:auto;margin-bottom:16px">
+      ${S.offline.map(n=>`<div style="background:#1e293b;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:8px">
+        <div style="font-size:11px;color:#64748b;margin-bottom:4px">${n.created_at}</div>
+        <p style="margin:0;font-size:14px;color:#e2e8f0">${esc(n.content)}</p>
+      </div>`).join('')}
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeModal()">Anulo</button>
+      <button class="btn btn-primary" style="flex:1" onclick="closeModal();syncOffline()">Sinkronizo</button>
+    </div>
+  </div>`);
+}
+
+function confirmDelete(kind, id) {
+  showModal(`<div class="modal-sheet sm-modal" style="max-width:340px">
+    <div style="text-align:center;margin-bottom:16px;font-size:36px">🗑️</div>
+    <h3 style="text-align:center;margin:0 0 8px;font-size:17px">Fshi ${kind==='note'?'shënimin':'foton'}?</h3>
+    <p style="text-align:center;color:#64748b;font-size:14px;margin:0 0 20px">Ky veprim nuk mund të kthehet prapa.</p>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeModal()">Jo</button>
+      <button class="btn btn-danger" style="flex:1" onclick="closeModal();${kind==='note'?`deleteNote(${id})`:`deletePhoto(${id})`}">Po, fshi</button>
+    </div>
+  </div>`, true);
+}
+
+function openImg(url) {
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:100;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
+  ov.innerHTML = `<img src="${url}" style="max-width:100%;max-height:100dvh;object-fit:contain;border-radius:4px">`;
+  ov.onclick = () => ov.remove();
+  document.body.appendChild(ov);
+}
+
+// ── EVENT HANDLERS ────────────────────────────────────────────
+function attachAuth() {
+  // handled via inline onclick
+}
+function attachPage() {
+  // handled via inline onclick
+}
+
+async function submitAuth() {
+  const btn = document.getElementById('auth-btn');
+  if (btn) { btn.disabled=true; btn.innerHTML='<span class="spinner"></span>'; }
+  try {
+    if (S.authTab==='login') {
+      const email = document.getElementById('a-email')?.value;
+      const pass = document.getElementById('a-pass')?.value;
+      await login(email, pass);
+    } else {
+      const name = document.getElementById('a-name')?.value;
+      const email = document.getElementById('a-email')?.value;
+      const pass = document.getElementById('a-pass')?.value;
+      const muni = document.getElementById('a-muni')?.value;
+      const role = document.getElementById('a-role')?.value;
+      if (!name||!email||!pass) { toast('Plotëso të gjitha fushat', true); return; }
+      if (pass.length<6) { toast('Fjalëkalimi duhet të ketë minimum 6 karaktere', true); return; }
+      await register(name, email, pass, muni, role);
+    }
+    try { await loadEntries(S.selDate); } catch {}
+    render();
+  } catch(e) {
+    toast(e.message||'Gabim', true);
+  } finally {
+    if (btn) { btn.disabled=false; btn.innerHTML = S.authTab==='login'?'Hyr në llogari':'Krijo llogari'; }
+  }
+}
+
+function switchAuth(tab) {
+  S.authTab = tab;
+  document.getElementById('app').innerHTML = renderAuth();
+  attachAuth();
+}
+
+async function submitNote() {
+  const txt = document.getElementById('note-txt')?.value?.trim();
+  if (!txt) { toast('Shkruaj diçka!', true); return; }
+  closeModal();
+  await addNote(txt);
+}
+
+async function submitPhoto() {
+  const file = document.getElementById('file-inp')?.files[0];
+  if (!file) { toast('Zgjidh një foto!', true); return; }
+  const cap = document.getElementById('photo-cap')?.value||'';
+  closeModal();
+  toast('Duke ngarkuar...');
+  try { await uploadPhoto(file, cap); }
+  catch(e) { toast(e.message||'Gabim gjatë ngarkimit', true); }
+}
+
+async function submitChat() {
+  const inp = document.getElementById('chat-input');
+  const txt = inp?.value?.trim();
+  if (!txt) return;
+  inp.value = '';
+  inp.style.height = '';
+  try { await sendMsg(txt); }
+  catch(e) { toast(e.message||'Gabim', true); }
+}
+
+async function changeDate(d) {
+  S.selDate = d;
+  try { await loadEntries(d); renderPage(); }
+  catch(e) { toast('Gabim', true); }
+}
+
+async function doExport() {
+  const date = document.getElementById('exp-date')?.value;
+  if (!date) return;
+  const btn = event.target.closest('button');
+  if (btn) { btn.disabled=true; btn.textContent='Duke gjeneruar...'; }
+  try {
+    window.open(`/api/export/pdf?date=${date}&_t=${Date.now()}`, '_blank');
+  } catch(e) {
+    toast('Gabim gjatë eksportimit', true);
+  } finally {
+    if (btn) { btn.disabled=false; btn.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Gjenero &amp; Shkarko PDF'; }
+  }
+}
+
+async function importNote() {
+  const txt = document.getElementById('imp-text')?.value?.trim();
+  const dt = document.getElementById('imp-dt')?.value;
+  if (!txt) { toast('Vendos tekstin!', true); return; }
+  const ts = dt ? dt.replace('T',' ')+':00' : nowTs();
+  await addNote(txt, ts);
+  document.getElementById('imp-text').value = '';
+  toast('Shënimi u shtua ✓');
+}
+
+async function saveProfile() {
+  const name = document.getElementById('p-name')?.value?.trim();
+  const muni = document.getElementById('p-muni')?.value?.trim();
+  const role = document.getElementById('p-role')?.value;
+  if (!name) { toast('Emri është i detyrueshëm', true); return; }
+  try { await updateProfile(name, muni, role); renderPage(); }
+  catch(e) { toast(e.message||'Gabim', true); }
+}
+
+// ── ICONS ─────────────────────────────────────────────────────
+function iconHome() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>`; }
+function iconChat() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`; }
+function iconExport() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10,9 9,9 8,9"/></svg>`; }
+function iconUser() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`; }
+
+// ── ONLINE/OFFLINE ────────────────────────────────────────────
+window.addEventListener('online', async () => {
+  S.online = true;
+  render();
+  if (S.offline.length && S.user) {
+    toast(`${S.offline.length} shënime offline — kliko sinkronizo`);
+  }
+});
+window.addEventListener('offline', () => {
+  S.online = false;
+  render();
+  toast('Offline — shënimet ruhen lokalisht');
+});
+
+// ── SERVICE WORKER ────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+async function init() {
+  if (S.token) {
+    try {
+      S.user = await api('GET', '/api/auth/me');
+      await loadEntries(S.selDate);
+    } catch {
+      S.token = null;
+      localStorage.removeItem('kkz_token');
+    }
+  }
+  render();
+}
+
+init();
+</script>
+</body>
+</html>
